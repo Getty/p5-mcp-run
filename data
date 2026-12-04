@@ -1,0 +1,61 @@
+---
+block_reason: 'Open: Haiku (1 report, x86_64-haiku-thread-multi). In t/10-bash.t,
+  ''the command stopped when its caller was terminated'' and ''no process group was
+  left behind'' wait 60s for kill 0 => -pgid to fail. Yet the command did stop (exit
+  143, the tick file stood still). Haiku''s kernel source gives POSIX semantics: an
+  empty group answers ESRCH, and a team leaves its group when it dies. So something
+  stays in the group that is neither the bash nor its sleep, and it cannot be identified
+  without a Haiku host. All other causes are fixed and committed (cb5a728, 22a8c8c,
+  0c65a7e, 1bf13b3, f6565c7).'
+blocked: true
+claimed_at: 2026-12-04T11:52:40Z
+claimed_by: ct-1204
+class: standard
+completed: 2026-12-04T11:52:40Z
+created: 2026-12-04T09:03:09Z
+id: 44
+priority: high
+started: 2026-12-04T11:52:40Z
+status: done
+tags:
+- cpantesters
+- tests
+title: '0.107 CPAN Testers: the FAIL reports of MCP-Run 0.107'
+updated: 2026-12-04T11:52:40Z
+---
+
+MCP-Run 0.107 on CPAN Testers (2026-12-04): 18 FAIL, 134 PASS. The causes below are grouped by the first failing file and its first message; they are leads, not findings.
+
+Groups (count, first failing file :: first message; perl/OS):
+  7x t/10-bash.t :: at t/10-bash.t line N.
+     5.24.4/darwinish, 5.30.3/linux, 5.42.2/haiku, 5.44.0/android, 5.44.0/darwinish, 5.45.5/solaris, 5.45.6/solaris
+  7x t/50-bash-bin.t :: at t/50-bash-bin.t line 55.
+     5.26.3/freebsd, 5.36.3/freebsd, 5.40.5/freebsd, 5.42.0/freebsd, 5.42.2/freebsd, 5.44.0/freebsd, 5.45.5/freebsd
+  3x t/10-bash.t :: at t/10-bash.t line 88.
+     5.42.2/MSWin32, 5.42.3/MSWin32(2)
+  1x t/00-load.t :: Useless use of '\'; doesn't escape metacharacter '(' at …/MCP/Run/Compress.pm line N.
+     5.20.2/freebsd
+
+Coordinator's reading: t/10-bash.t on darwin/haiku/android/solaris/Windows, t/50-bash-bin.t on FreeBSD (bash elsewhere than /bin/bash?), a regex warning in MCP/Run/Compress.pm on 5.20.
+
+Done: every cause either fixed here (test red before, green after) or shown to be fixed on main already (name the commit) or a genuine platform limit (skip with reason, only there). Full suite green.
+
+2026-12-04 09:58 WIP analysis (ct-1204): causes regrouped from the 18 reports. (a) FreeBSD x7 t/50-bash-bin.t: NOT bash location - ls -la prints the date day-first ('25 Oct 22:44', FreeBSD ls follows the locale's D_MD_ORDER, testers run LANG=en_GB.UTF-8); the ls transform only knows month-first. (b) t/10-bash.t working_directory x4: /tmp is a symlink (darwinish -> /private/tmp, haiku -> /boot/system/cache/tmp) and bash, exec'd after chdir with the caller's stale PWD, prints the physical path; android/termux has no /tmp at all. (c) t/10-bash.t signal chain x3 (solaris x2, linux quadmath): 'handled=1 exit=0 stdout=done' = TERM reaches the caller between fork and installing our handlers (likely 1-CPU hosts) -> race in lib. (d) haiku: 'group gone' checks time out (kill 0,-pgid stays true). (e) MSWin32 x3: every command exits 124. (f) perl 5.20: qr(...\() with paren delimiters - 5.20 strips the backslash, compile error 'Unmatched (' (reproduced in perl:5.20; 5.22 fine).
+
+2026-12-04 10:07 WIP haiku (1 report): 'the command stopped when its caller was terminated' and 'no process group was left behind' both wait 60s on kill 0,-pgid; the tick file did stop (command not running) and exit=143 passed. Haiku kernel source (signal.cpp send_signal_to_process_group_locked, team.cpp team_remove_team) gives POSIX semantics: an empty group answers ESRCH, teams leave the group on death, not on wait. So something stays in the group >60s on Haiku that is neither the bash nor its sleep; not identifiable without a Haiku host. Also 'ran in /tmp' on haiku = /tmp -> /boot/system/cache/tmp (wd cause). Windows (3 reports): every execute() returns 124 after the full timeout - open3('-') under DO_SPAWN and select() on pipes do not exist on MSWin32; t/40 bails out on -x (no exec bit on Windows) so later files never ran.
+
+2026-12-04 10:14 Cause FreeBSD ls (7 reports) fixed: cb5a728 - ls transform accepts the day-first locale date (FreeBSD D_MD_ORDER under en_GB: '25 Oct 22:44'); t/compress.t carries the report lines verbatim, red before (3 assertions), suite green after (11 files/142). Also found: the ls filter does not know the s/S/t/T mode letters (setuid/setgid/sticky) - 'drwxrwxrwt' (/tmp as '..') is neither detected nor collapsed on any platform; German GNU ls ('4. Dez 10:56', 'insgesamt') is not recognised either. Not fixed here.
+
+2026-12-04 10:27 Cause working_directory (darwinish x2, haiku, android) fixed: 22a8c8c - the child sets $PWD to the directory as given after its chdir (relative: joined to the caller's $PWD), so bash names it like 'cd DIR &&' did instead of by the symlink target; t/10-bash.t uses a tempdir instead of /tmp (termux has none). New subtest in t/12-bash-chdir.t red against the old lib (prints .../work for .../link), also reproduced with TMPDIR behind a symlink (macOS layout): old lib red, new green. Suite 11 files/143 green.
+
+2026-12-04 10:43 Signal race (solaris x2, linux quadmath): fixed in 0c65a7e. HUP/INT/TERM are blocked across the fork; the child restores the caller's mask, and the parent unblocks after installing its forwarding handlers. Red before (held=1 handled=1 exit=0 stdout=done), suite 11 files / 144 tests green. Next: perl 5.20 qr() delimiters, then Windows.
+
+2026-12-04 11:16 Perl 5.20 (1 report, FreeBSD 5.20.2): fix ready, commit pending. Four filter patterns in MCP::Run::Compress wrote a literal paren as qr(...\(...) - perl < 5.22 drops that backslash (perl5220delta), so the module died with 'Unmatched ('. They now use qr{}; on 5.40 all 326 compiled filter regexes are byte-identical before/after. New guard t/62-escaped-delimiters.t (no CI job runs 5.20): red against the old tree with exactly the 4 lines 5.20 rejects, green now. perl:5.20 container: before 10 of 11 files red, after 12 files/162 tests PASS; 5.40 suite 12/162 PASS. Floor decision: cpanfile gets requires perl 5.020 - perl:5.18 container shows our own code dies ('Subroutine signatures require Perl 5.20+' at MCP/Run.pm line 3, Mojo::Base -signatures) and MCP's dependency JSON::Schema::Tiny refuses ('Needs perl 5.020'); perlver reports 5.10 only because it cannot see signatures behind Mojo::Base. Rewriting the signatures would not lower the floor, the MCP dependency chain needs 5.020 anyway.
+
+2026-12-04 11:23 Perl 5.20: committed as 1bf13b3 (release-manager's suite 12 files/162 PASS). Next: Windows. Also found while preparing it: 0c65a7e evaluates POSIX's SIGHUP at compile time (use constant SIGNAL_NUMBER); Windows has no SIGHUP macro (MSVC/MinGW signal.h, perl's win32.c raises signal 1 by number), POSIX builds its constants with croak_on_error, so MCP::Run::Bash would no longer even load on MSWin32. Not released; fixed in the Windows commit by taking the numbers from perl's own table (Config sig_name/sig_num).
+
+2026-12-04 11:37 Windows (3 reports, Strawberry 5.42): platform limit, fix ready, commit pending. Decision (mine, strictest clean option): MCP::Run::Bash->new dies on MSWin32 in one line naming why (fork without exec, process groups, select() on pipes - perl has none there; every command used to run into the 124 timeout). Refused at startup, like an invalid MCP_RUN_TIMEOUT, rather than per call: a server whose only tool can never run is worse than one that does not start. A real Windows runner would be a new feature (another execute()), not a fix. Only MSWin32 is refused; cygwin etc. untouched. Signal numbers now come from perl's Config table, so the module still loads on Windows (POSIX SIGHUP dies there). New t/14-bash-windows.t: red against 1bf13b3 (module does not load with a SIGHUP-less POSIX; MSWin32 not refused), green now; pins 'nowhere else' for linux/darwin/freebsd/cygwin. t/10, t/12, t/20, t/50 skip_all on MSWin32 only, with the reason; t/40 checks -f instead of -x on MSWin32 only (no execute bit there; it bailed out before any hook test ran) - the rest of t/40 is unverified on Windows, no environment. Verified by running each file with $^O set to MSWin32 after module load: 4 skip with reason, t/40 runs 39/39. Suite 5.40: 13 files/166 PASS; perl:5.20: the 8 touched files 103 tests PASS.
+
+2026-12-04 11:38 Also found: the CI matrix (.github/workflows/ci.yml) tests perl 5.36-5.40 only, while the distribution now declares 5.020 - nothing in CI runs the floor; t/62 guards only the escaped-delimiter class. Not changed here.
+
+2026-12-04 11:45 Windows: committed as f6565c7 (release-manager's suite 13 files/166 PASS). All k44 commits on ct-1204: cb5a728 FreeBSD ls, 22a8c8c working_directory, 0c65a7e signal race, 1bf13b3 perl 5.20 + floor 5.020, f6565c7 Windows refusal. main has not moved, no rebase needed.
