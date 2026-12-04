@@ -105,18 +105,24 @@ subtest 'non-zero exit code' => sub {
   is $result->{exit_code}, 42, 'exit code 42';
 };
 
+# A directory of the test's own, not /tmp: Android has no /tmp at all, and on
+# macOS and Haiku /tmp is a symlink (t/12-bash-chdir.t covers the naming).
 subtest 'working_directory' => sub {
   my $server = MCP::Run::Bash->new(name => 'TestServer');
-  my $result = $server->execute('pwd', '/tmp', 10);
+  my $dir    = tempdir(CLEANUP => 1);
+  my $result = $server->execute('pwd', "$dir", 10);
   is $result->{exit_code}, 0, 'exit code 0';
-  like $result->{stdout}, qr{^/tmp/?$}, 'ran in /tmp';
+  is $result->{stdout}, "$dir", 'ran in the working directory';
 };
 
 subtest 'server default working_directory' => sub {
-  my $server = MCP::Run::Bash->new(name => 'TestServer', working_directory => '/tmp');
+  my $dir    = tempdir(CLEANUP => 1);
+  my $server = MCP::Run::Bash->new(name => 'TestServer', working_directory => "$dir");
   my $tool   = $server->tools->[0];
   my $result = $tool->call({command => 'pwd'}, {});
-  like $result->{content}[0]{text}, qr{/tmp}, 'uses server default working_directory';
+  # A line of its own: the error for a directory that cannot be entered
+  # names it too, and must not pass for the command having run there.
+  like $result->{content}[0]{text}, qr{^\Q$dir\E$}m, 'uses server default working_directory';
 };
 
 subtest 'timeout' => sub {

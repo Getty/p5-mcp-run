@@ -4,6 +4,10 @@ Revision history for MCP-Run
   - Recognise the date column of `ls -l` with the day before the month, as
     FreeBSD prints it under a locale such as `en_GB` (`25 Oct 22:44`): such
     a listing collapses to type and name like any other.
+  - Show a command its working directory under the name it was given:
+    `pwd` and `$PWD` print the path passed as `working_directory`, also
+    when it leads through a symbolic link, as `/tmp` does on macOS, and
+    not the path the link points to.
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and

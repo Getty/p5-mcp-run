@@ -80,6 +80,28 @@ subtest 'apostrophe and other quoting in the path' => sub {
   }
 };
 
+# chdir leaves $PWD naming the caller's directory, and bash, finding that it
+# does not name the one it starts in, falls back to the physical path: a
+# working directory reached through a symlink came out under the link's
+# target - /tmp as /private/tmp on macOS, as /boot/system/cache/tmp on Haiku.
+# The command sees the name it was given, the name "cd DIR &&" gave it.
+subtest 'the directory keeps the name it was given' => sub {
+  my $link = "$root/link";
+  plan skip_all => "cannot create a symlink here: $!"
+    unless eval { symlink "$root/work", $link };
+
+  my $r = $server->execute( 'pwd; echo "$PWD"', $link, 10 );
+  is $r->{exit_code}, 0, 'exit 0';
+  is $r->{stdout}, "$link\n$link", 'pwd and $PWD name the link, not its target';
+
+  # A relative directory is named from the caller's $PWD, the way cd names it.
+  chdir $root or die "chdir $root: $!";
+  local $ENV{PWD} = "$root";
+  $r = $server->execute( 'pwd', 'link', 10 );
+  chdir $caller or die "chdir $caller: $!";
+  is $r->{stdout}, $link, 'a relative directory is named from the caller\'s $PWD';
+};
+
 subtest 'no working directory: runs where the caller is, caller untouched' => sub {
   my $r = $server->execute( 'pwd', undef, 10 );
   is realpath( $r->{stdout} ), realpath($caller), 'caller cwd';

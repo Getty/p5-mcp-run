@@ -28,6 +28,11 @@ or a background C<&> - runs there. A directory that does not exist or cannot
 be entered is an error: the command is not run, the exit code is C<1> and
 C<error> says which directory and why.
 
+The command sees the directory under the name it was given: C<pwd> and
+C<$PWD> print the path as passed, also when it leads through a symbolic link
+(C</tmp> on macOS), and a relative one is named from the calling program's
+C<$PWD>, the way C<cd> names it.
+
 The command runs in its own process group, so a timeout reaches the whole
 process tree and not just the bash that was started. On timeout the process
 group is sent C<SIGTERM>, escalated to C<SIGKILL> if it is still alive after
@@ -123,10 +128,23 @@ sub execute ($self, $command, $working_directory, $timeout) {
       # ';', a newline or '&' ran in the wrong directory, and when the cd
       # failed the rest of the list ran anyway, in the caller's. A directory
       # that cannot be entered stops here, before the command exists.
-      if (defined $working_directory && length $working_directory
-          && !chdir $working_directory) {
-        syswrite $chdir_w, "cannot change to working directory '$working_directory': $!";
-        POSIX::_exit(1);
+      if (defined $working_directory && length $working_directory) {
+        unless (chdir $working_directory) {
+          syswrite $chdir_w, "cannot change to working directory '$working_directory': $!";
+          POSIX::_exit(1);
+        }
+
+        # The inherited $PWD still names the caller's directory, and bash,
+        # finding that it does not name the one it starts in, falls back to
+        # the physical path: /tmp came out as /private/tmp on macOS. Give it
+        # the directory under the name it was given, as "cd DIR &&" did - a
+        # relative one from the caller's $PWD. bash takes $PWD only after
+        # checking that it names its directory, so a stale one changes
+        # nothing.
+        my $named = $working_directory =~ m{\A/} ? $working_directory
+                  : defined $ENV{PWD}            ? $ENV{PWD}.'/'.$working_directory
+                  :                                undef;
+        $ENV{PWD} = $named if defined $named;
       }
       exec 'bash', '-c', $command
         or print STDERR "mcp-run-bash: exec of bash failed: $!\n";
