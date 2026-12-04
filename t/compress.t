@@ -6,6 +6,8 @@ use File::Temp qw(tempdir);
 use File::Basename qw(dirname);
 use File::Spec;
 use List::Util qw(min);
+use lib 't/lib';
+use RunCapture qw( script_file posix_bash );
 
 subtest 'compress ls -la' => sub {
   my $c = MCP::Run::Compress->new;
@@ -452,6 +454,9 @@ subtest 'Co-Authored-By value is validated before it reaches the shell' => sub {
   # The claim is not "the string differs" but "no foreign command runs".
   # Execute the rewritten command against a stub git inside a temp dir; the
   # marker only appears if the payload became shell code of its own.
+  # Needs a POSIX bash and a #!/bin/sh stub found through PATH.
+  SKIP: {
+  skip 'no POSIX bash (stub executables through PATH)', 2 unless posix_bash();
   my $tmp    = tempdir(CLEANUP => 1);
   my $marker = "$tmp/pwned";
   open my $stub, '>', "$tmp/git" or die "cannot write git stub: $!";
@@ -463,10 +468,12 @@ subtest 'Co-Authored-By value is validated before it reaches the shell' => sub {
   my $rewritten = $c->transform_command($inject);
   {
     local $ENV{PATH} = "$tmp:$ENV{PATH}";
-    system('bash', '-c', $rewritten);
+    my $script = script_file($rewritten);
+    system('bash', $script->filename);
   }
   ok -e "$tmp/git-ran", 'the rewritten command really ran (stub git was called)';
   ok !-e $marker, 'nothing but git ran: no foreign command from the payload';
+  }
 
   done_testing;
 };
@@ -879,12 +886,15 @@ print join('|',
   ($r->{stdout}  =~ /more lines/                    ? 'filtered' : 'raw'),
 ), "\n";
 CHILD
+  # A script file, not `-e $child`: on MSWin32 the double quotes in it are cut
+  # off on the command line.
+  my $child_script = script_file($child);
 
   my %seen;
   for my $seed (0 .. 11) {
     local $ENV{PERL_HASH_SEED}    = $seed;
     local $ENV{PERL_PERTURB_KEYS} = 2;
-    open my $fh, '-|', $^X, "-I$lib", '-e', $child
+    open my $fh, '-|', $^X, "-I$lib", $child_script->filename
       or die "cannot run child for seed $seed: $!";
     my $line = <$fh>;
     close $fh;

@@ -8,7 +8,7 @@ use IPC::Open3 qw( open3 );
 use Symbol qw( gensym );
 use File::Temp ();
 
-our @EXPORT_OK = qw( run_capture );
+our @EXPORT_OK = qw( run_capture script_file posix_bash );
 
 # run_capture(\@cmd, $stdin_data) returns ($stdout, $stderr, $exit_code).
 #
@@ -43,6 +43,32 @@ sub run_capture {
     return scalar( <$fh> ) // '';
   };
   return ( $read->($out), $read->($err), $status >> 8 );
+}
+
+# script_file($text) writes $text to a temp file and returns the File::Temp
+# object (its filename is the path; the file lives as long as the object).
+# Program text never goes on a child's command line: on MSWin32 even system
+# LIST and open3 join the arguments into one command line, and an argument
+# with embedded double quotes or newlines is cut there. A script file is
+# the same on every platform.
+sub script_file {
+  my ( $text, $suffix ) = @_;
+  my $f = File::Temp->new( TEMPLATE => 'rc-script-XXXXXX', TMPDIR => 1, SUFFIX => $suffix // '' );
+  binmode $f;
+  print {$f} $text;
+  close $f;
+  return $f;
+}
+
+# posix_bash() is true when `bash` on PATH runs a script file and a #!/bin/sh
+# stub found through PATH. It is false on MSWin32 (PATH separator, and
+# whether bash there is Git Bash, WSL's launcher or missing is not known)
+# and wherever bash is absent.
+sub posix_bash {
+  return 0 if $^O eq 'MSWin32';
+  my $probe = script_file("echo ok\n");
+  my ($out, undef, $rc) = run_capture( [ 'bash', $probe->filename ] );
+  return ( $rc == 0 && $out =~ /\Aok\n\z/ ) ? 1 : 0;
 }
 
 1;

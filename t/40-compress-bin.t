@@ -4,7 +4,7 @@ use warnings;
 use Test::More;
 use lib 'lib';
 use lib 't/lib';
-use RunCapture qw( run_capture );
+use RunCapture qw( run_capture script_file posix_bash );
 use JSON::MaybeXS ();
 use Path::Tiny    qw( path tempdir );
 
@@ -102,8 +102,12 @@ subtest 'pre: no-compress controls compression, not the commit policy' => sub {
 
   # Both jobs done, and in an order bash accepts: the trailer lives inside
   # the quoted commit message, the marker is a comment after it.
-  my (undef, undef, $bash_rc) = run(['bash', '-n', '-c', $cmd]);
-  is $bash_rc, 0, 'the combined rewrite still parses as bash';
+  SKIP: {
+    skip 'no POSIX bash', 1 unless posix_bash();
+    my $script = script_file($cmd);
+    my (undef, undef, $bash_rc) = run(['bash', '-n', $script->filename]);
+    is $bash_rc, 0, 'the combined rewrite still parses as bash';
+  }
 };
 
 subtest 'pre: MCP_RUN_COMPRESS_NO_CO_AUTHORED is the one way to suppress it' => sub {
@@ -176,6 +180,7 @@ subtest 'pre: no-compress prefix becomes a trailing marker comment' => sub {
 subtest 'marker: appending it does not change what bash does' => sub {
   # The load-bearing claim behind the whole bypass. If a marker can change
   # a command's behaviour, the bypass is worse than no bypass.
+  plan skip_all => 'no POSIX bash' unless posix_bash();
   my @shapes = (
     ['simple',            'echo foo'],
     ['multiline',         "echo a\necho b"],
@@ -197,8 +202,10 @@ subtest 'marker: appending it does not change what bash does' => sub {
 
   for my $shape (@shapes) {
     my ($name, $cmd) = @$shape;
-    my @plain  = run(['bash', '-c', $cmd]);
-    my @marked = run(['bash', '-c', "$cmd\n$MARKER"]);
+    my $plain_script  = script_file($cmd);
+    my $marked_script = script_file("$cmd\n$MARKER");
+    my @plain  = run(['bash', $plain_script->filename]);
+    my @marked = run(['bash', $marked_script->filename]);
     is_deeply \@marked, \@plain, "$name: stdout, stderr and exit code unchanged";
   }
 };

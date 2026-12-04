@@ -3,6 +3,8 @@ use strict;
 use warnings;
 use Test::More;
 use Path::Tiny qw( tempdir );
+use lib 't/lib';
+use RunCapture qw( script_file );
 
 use Time::HiRes qw( sleep time );
 
@@ -122,7 +124,8 @@ sub run_caller {
   my ( $code, @args ) = @_;
 
   my @inc = map { "-I$_" } grep { !ref } @INC;
-  my $pid = open my $caller_out, '-|', $^X, @inc, '-e', $code, @args;
+  my $script = script_file($code);
+  my $pid = open my $caller_out, '-|', $^X, @inc, $script->filename, @args;
   return undef unless $pid;
 
   my $reported = do { local $/; <$caller_out> } // '';
@@ -498,7 +501,8 @@ subtest 'terminating the caller takes the command with it' => sub {
   my $code  = "use MCP::Run::Bash; MCP::Run::Bash->new->execute(q{$inner}, undef, 120)";
   my @inc   = map { "-I$_" } grep { !ref } @INC;
 
-  my $pid = open my $caller_out, '-|', $^X, @inc, '-e', $code;
+  my $script = script_file($code);
+  my $pid = open my $caller_out, '-|', $^X, @inc, $script->filename;
   unless ($pid) {
     plan skip_all => "cannot fork a caller process: $!";
     return;
