@@ -24,6 +24,10 @@ use MCP::Constants qw( META_SERVER_INFO );
 # process papers over the missing load in lib/. Only a fresh interpreter
 # running the shipped script can see it.
 
+plan skip_all => 'bin/mcp-run-bash runs MCP::Run::Bash, which does not run on MSWin32 '
+  . '(t/14-bash-windows.t pins the refusal)'
+  if $^O eq 'MSWin32';
+
 my $bin = path($0)->parent->parent->child('bin', 'mcp-run-bash');
 ok(-e $bin, "bin/mcp-run-bash exists: $bin") or BAIL_OUT("binary missing");
 my $lib_path = path($0)->parent->parent->child('lib')->realpath;

@@ -134,6 +134,7 @@ hardcoded 1800s timeout and the Docker pipe snippet.
 - `t/00-load.t` – Load tests
 - `t/05-base.t` – Base class
 - `t/10-bash.t` – Bash execution, allowlist, validator, timeout, format_result
+- `t/14-bash-windows.t` – `MCP::Run::Bash` refuses MSWin32 (no fork, process groups or `select()` on pipes) in one line, and nowhere else; it still loads where POSIX has no `SIGHUP`. The other `MCP::Run::Bash` tests skip on MSWin32
 - `t/20-integration.t` – MCP lifecycle (server/discover, tools/list, tools/call) plus protocol contract: requests without `params._meta` or with an unsupported protocol revision are rejected
 - `t/compress.t` – Compression tests
 - `t/30-no-warnings.t` – Regression: Compress.pm warnings (transform returning undef, undef inputs)

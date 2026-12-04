@@ -8,6 +8,10 @@ use Time::HiRes qw( sleep time );
 
 use MCP::Run::Bash;
 
+plan skip_all => 'MCP::Run::Bash does not run on MSWin32: no fork, process groups '
+  . 'or select() on pipes (t/14-bash-windows.t pins the refusal)'
+  if $^O eq 'MSWin32';
+
 # Event-driven waiting instead of fixed sleeps: a fixed pause is a guess about
 # how long the machine takes, and loading Bash.pm in a fresh perl alone took
 # 2.3s under load. Poll for the event itself, with a generous deadline that only

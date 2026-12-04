@@ -18,6 +18,10 @@ Revision history for MCP-Run
     understand, and loading the module died with "Unmatched (". The
     distribution now declares perl 5.20 as its minimum, the version its
     subroutine signatures need.
+  - Refuse to start `MCP::Run::Bash` under perl on Windows (`MSWin32`),
+    with an error that says why: running a command needs `fork`, a process
+    group and `select` on pipes, none of which perl has there. Every
+    command used to run into the timeout instead.
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and

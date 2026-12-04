@@ -15,7 +15,10 @@ use Path::Tiny    qw( path tempdir );
 # installation from before the PostToolUse move.
 
 my $bin = path($0)->parent->parent->child('bin', 'mcp-run-compress');
-ok(-x $bin, "bin/mcp-run-compress is executable: $bin") or BAIL_OUT("binary missing");
+# MSWin32 has no execute bit: -x is true there only for .exe, .bat and the
+# like, never for a script. The tests run it through $^X on every platform.
+ok( $^O eq 'MSWin32' ? -f $bin : -x $bin, "bin/mcp-run-compress is executable: $bin" )
+  or BAIL_OUT("binary missing");
 my $lib_path = path($0)->parent->parent->child('lib')->realpath;
 my @keep_alive;    # tempdirs that must outlive the subtest that made them
 

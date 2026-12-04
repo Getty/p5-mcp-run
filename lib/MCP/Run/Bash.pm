@@ -50,12 +50,18 @@ A command killed by a signal reports C<128 + signal number>, the same
 convention a shell uses: a build killed by the OOM killer comes back as
 C<137>, not as a successful C<0>.
 
+Perl on Windows (C<MSWin32>) is not supported: starting a command needs
+C<fork>, a process group and C<select> on pipes, none of which perl has
+there. The constructor dies saying so, rather than starting a server whose
+every command runs into the timeout.
+
 =cut
 
 use IPC::Open3;
 use IO::Select;
 use Symbol 'gensym';
-use POSIX        qw( :sys_wait_h SIG_BLOCK SIG_SETMASK SIGHUP SIGINT SIGTERM sigprocmask );
+use POSIX        qw( :sys_wait_h SIG_BLOCK SIG_SETMASK sigprocmask );
+use Config;
 use Errno        'EINTR';
 use Scalar::Util 'looks_like_number';
 
@@ -79,8 +85,15 @@ use constant FALLBACK_TIMEOUT => 30;
 use constant MAX_TIMEOUT => 2**31 - 1;
 
 # The termination signals taken over while a command runs, by number, for the
-# signal mask that holds them back across the fork.
-use constant SIGNAL_NUMBER => { HUP => SIGHUP, INT => SIGINT, TERM => SIGTERM };
+# signal mask that holds them back across the fork. The numbers come from
+# perl's own signal table, not from POSIX: Windows has no SIGHUP macro, and
+# POSIX's SIGHUP dies there - here at compile time, so the module would not
+# even load to say that it does not run on Windows.
+use constant SIGNAL_NUMBER => do {
+  my %number;
+  @number{ split ' ', $Config{sig_name} } = split ' ', $Config{sig_num};
+  +{ map { $_ => $number{$_} } qw( HUP INT TERM ) };
+};
 
 has name => 'mcp-run-bash';
 
@@ -101,6 +114,16 @@ distribution's version, overriding the C<1.0.0> default inherited from
 L<MCP::Server>.
 
 =cut
+
+# Starting a command needs fork without exec (open3 with '-'), a process group
+# and select() on pipes. Perl on MSWin32 has none of them, and every command
+# there ran into the timeout; refusing at startup says why instead.
+sub new ($class, %args) {
+  die "MCP::Run::Bash does not run on Windows (MSWin32): it needs fork, "
+    . "process groups and select() on pipes, which perl does not have there\n"
+    if $^O eq 'MSWin32';
+  return $class->SUPER::new(%args);
+}
 
 sub execute ($self, $command, $working_directory, $timeout) {
   $timeout = $self->_effective_timeout($timeout);

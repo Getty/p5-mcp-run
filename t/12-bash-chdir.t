@@ -7,6 +7,10 @@ use Path::Tiny   qw( tempdir );
 
 use MCP::Run::Bash;
 
+plan skip_all => 'MCP::Run::Bash does not run on MSWin32: no fork, process groups '
+  . 'or select() on pipes (t/14-bash-windows.t pins the refusal)'
+  if $^O eq 'MSWin32';
+
 # working_directory is applied by chdir in the child, not by prefixing the
 # command with "cd DIR &&". The prefix binds only to the first command of a
 # list, so everything after a ';', a newline or a '&' runs somewhere else

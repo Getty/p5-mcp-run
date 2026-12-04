@@ -12,6 +12,10 @@ use MCP 0.15;
 use MCP::Constants qw(INVALID_PARAMS META_CLIENT_CAPABILITIES META_PROTOCOL_VERSION META_SERVER_INFO),
   qw(PROTOCOL_VERSION);
 
+plan skip_all => 'the server under test is MCP::Run::Bash, which does not run on MSWin32 '
+  . '(t/14-bash-windows.t pins the refusal)'
+  if $^O eq 'MSWin32';
+
 my $server = MCP::Run::Bash->new(name => 'RunServer', version => '0.001');
 
 # MCP::Server::handle() requires a blessed context — passing a raw
