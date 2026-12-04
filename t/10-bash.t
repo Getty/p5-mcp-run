@@ -28,8 +28,91 @@ sub wait_until {
 
 sub tick_size { my $f = shift; return -s "$f" // 0 }
 
-# True while anything is left in the process group $pgid.
-sub group_alive { my $pgid = shift; return kill 0, -$pgid }
+# Every process as (pid, pgid, state), from /proc or else ps; undef when
+# neither tells. A dead process nobody has reaped yet is a zombie ('Z'): kill 0
+# still succeeds on it, and where PID 1 is no init (docker run without --init,
+# a CI container whose PID 1 is the build tool itself) orphans are re-parented
+# to a PID 1 that never reaps them, so they stay zombies for good.
+sub process_table {
+  my @table;
+  if ( opendir my $dh, '/proc' ) {
+    for my $pid ( grep { /^\d+$/ } readdir $dh ) {
+      open my $fh, '<', "/proc/$pid/stat" or next;    # gone since readdir
+      my $stat = <$fh> // next;
+      # "pid (comm) S ppid pgrp ...": comm may hold spaces and parens
+      push @table, [ $pid, $2, $1 ] if $stat =~ /^\d+ \(.*\) (\S) \d+ (\d+)/s;
+    }
+    return \@table if @table;
+  }
+  if ( open my $ps, '-|', 'ps', '-e', '-o', 'pid=,pgid=,stat=' ) {
+    while (<$ps>) {
+      push @table, [ $1, $2, substr $3, 0, 1 ] if /^\s*(\d+)\s+(\d+)\s+(\S+)/;
+    }
+    close $ps;
+    return \@table if @table;
+  }
+  return undef;
+}
+
+# True while the process $pid is running. A zombie is gone. Without a process
+# table kill 0 alone decides.
+sub pid_alive {
+  my $pid = shift;
+  return 0 unless kill 0, $pid;
+  my $table = process_table() or return 1;
+  my ($row) = grep { $_->[0] == $pid } @$table;
+  return $row && $row->[2] !~ /^[ZX]/ ? 1 : 0;
+}
+
+# True while anything is left running in the process group $pgid; a group that
+# holds only zombies is gone.
+sub group_alive {
+  my $pgid = shift;
+  return 0 unless kill 0, -$pgid;
+  my $table = process_table() or return 1;
+  return ( grep { $_->[1] == $pgid && $_->[2] !~ /^[ZX]/ } @$table ) ? 1 : 0;
+}
+
+# The helpers above decide whether the tests below wait for a process that is
+# already dead. Pin both sides: a zombie is gone, a process that really runs
+# is not - or the waits would pass for the wrong reason.
+subtest 'liveness helpers: a zombie is gone, a running process is not' => sub {
+  plan skip_all => 'neither /proc nor ps tells process states here' unless process_table();
+
+  # A child that stays unreaped: kill 0 still succeeds on it.
+  my $zombie = fork // die "fork: $!";
+  if ( !$zombie ) { setpgrp 0, 0; exit 0 }
+  ok wait_until( 'zombie', 10, sub { my ($r) = grep { $_->[0] == $zombie } @{ process_table() }; $r && $r->[2] eq 'Z' } ),
+    'the child exited and was not reaped';
+  ok kill( 0, $zombie ), 'kill 0 alone still reports the zombie as there';
+  ok !pid_alive($zombie), 'pid_alive counts it as gone';
+  ok !group_alive($zombie), 'group_alive counts a group of only a zombie as gone';
+
+  # A group whose leader is a zombie but that has a running member.
+  pipe my $r, my $w or die "pipe: $!";
+  my $leader = fork // die "fork: $!";
+  if ( !$leader ) {
+    setpgrp 0, 0;
+    my $member = fork // die "fork: $!";
+    if ( !$member ) { close $w; <$r>; exit 0 }    # runs until the pipe closes
+    print {$w} "$member\n";
+    close $w;
+    exit 0;
+  }
+  my $member = do { local $/ = "\n"; scalar <$r> };
+  # $r is still open here and would keep the member's read from ever ending.
+  chomp $member;
+  ok $member =~ /^\d+$/, 'got the running member';
+  ok pid_alive($member), 'pid_alive sees a running process';
+  ok group_alive($leader), 'group_alive stays true while a member really runs';
+
+  kill 'KILL', $member;
+  waitpid $leader, 0;
+  ok wait_until( 'member gone', 10, sub { !group_alive($leader) } ),
+    'and goes false once the member is dead too';
+  close $r;
+  close $w;
+};
 
 # Run a snippet of Perl in a subprocess and return what it printed, or undef
 # if the subprocess could not be started. The caller has to be a subprocess:
@@ -298,7 +381,7 @@ subtest 'a timeout kills the process group, not just bash' => sub {
   my $pgid = $pidfile->exists ? $pidfile->slurp : '';
   chomp $pgid;
   # $! is the background subshell, not the group leader: watch that pid.
-  ok $pgid =~ /^\d+$/ && wait_until( 'grandchild gone', 60, sub { !kill 0, $pgid } ),
+  ok $pgid =~ /^\d+$/ && wait_until( 'grandchild gone', 60, sub { !pid_alive($pgid) } ),
     'the grandchild stopped working when the command timed out';
   my $ticks = tick_size($tick);
   sleep 0.3;
@@ -307,7 +390,7 @@ subtest 'a timeout kills the process group, not just bash' => sub {
   # Do not leave a busy loop behind when this test fails.
   my $orphan = $pidfile->exists ? $pidfile->slurp : '';
   chomp $orphan;
-  if ($orphan =~ /^\d+$/ && kill 0, $orphan) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
+  if ($orphan =~ /^\d+$/ && pid_alive($orphan)) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
 };
 
 # 0 is defined, so it survives the // in _handle_run, and alarm(0) cancels the
@@ -438,7 +521,7 @@ subtest 'terminating the caller takes the command with it' => sub {
 
   $orphan = $pidfile->exists ? $pidfile->slurp : '';
   chomp $orphan;
-  if ($orphan =~ /^\d+$/ && kill 0, $orphan) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
+  if ($orphan =~ /^\d+$/ && pid_alive($orphan)) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
 };
 
 # ... but forwarding must not take a signal away from a program that handles
@@ -476,7 +559,7 @@ CALLER
 
   my $orphan = $pidfile->exists ? $pidfile->slurp : '';
   chomp $orphan;
-  if ($orphan =~ /^\d+$/ && kill 0, $orphan) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
+  if ($orphan =~ /^\d+$/ && pid_alive($orphan)) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
 };
 
 # The handlers are taken over in the parent once the fork has returned. A
@@ -532,7 +615,7 @@ CALLER
 
   my $orphan = $pidfile->exists ? $pidfile->slurp : '';
   chomp $orphan;
-  if ($orphan =~ /^\d+$/ && kill 0, $orphan) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
+  if ($orphan =~ /^\d+$/ && pid_alive($orphan)) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
 };
 
 # An ignored signal stays ignored - in the program and in the command. The
