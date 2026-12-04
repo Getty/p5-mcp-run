@@ -1,0 +1,31 @@
+---
+claimed_at: 2026-12-04T14:22:43Z
+claimed_by: worker
+class: standard
+completed: 2026-12-04T14:22:43Z
+created: 2026-12-04T14:11:45Z
+id: 46
+priority: high
+started: 2026-12-04T14:22:43Z
+status: done
+tags:
+- test
+- windows
+- cpantesters
+title: 'Windows: t/14 CRLF, t/30 builds MCP::Run::Bash, t/40 can deadlock on stderr'
+updated: 2026-12-04T14:22:43Z
+---
+
+Windows pre-release smoke (Strawberry perl 5.42.3, MSWin32-x64): the run was killed after 60 minutes (TIMEOUT). Before that, two files were red. On 5.20 the dependencies do not install on Windows (XS-Parse-Keyword 0.51 needs 5.22 there), which is not ours.
+
+1. t/14-bash-windows.t line 33, 'MCP::Run::Bash loads' / 'loads where POSIX has no SIGHUP':
+       got: 'loaded\n'   expected: 'loaded\n'
+   The child prints through a text-mode STDOUT, so the line ends in CRLF on Windows, and the test compares the raw capture. Compare without the line end (e.g. strip \r?\n) or binmode the child's STDOUT.
+
+2. t/30-no-warnings.t line 119, subtest 'allowed_commands: empty command does not warn': dies with "MCP::Run::Bash does not run on Windows (MSWin32): ...". The subtest builds an MCP::Run::Bash. Skip it on MSWin32 with the same reason the other Bash tests give, or test the warning through a class that runs there. The file must finish with its plan.
+
+3. TIMEOUT: the last output is t/30, then nothing for the rest of the hour. The next file is t/40-compress-bin.t. Its run() helper (open3) reads STDOUT to EOF first and STDERR only afterwards. A child that writes more to STDERR than the pipe buffer holds (much smaller on Windows than on Linux) blocks, and the parent blocks waiting for STDOUT's EOF: a deadlock. Coordinator's reading: confirm that t/40 is where it hangs (or find the file that does), and make the capture deadlock-free on every platform. Send stderr to a temp file, use a select/IO::Select-free approach that works on Windows, or use Capture::Tiny if it is already a test dependency. Check t/50 and any other open3/open-pipe helper in t/ for the same pattern.
+
+Done: on MSWin32 every file passes or skips with a reason, and no file can hang on a full pipe. Prove the deadlock on Linux with a child that writes, say, 1 MiB to STDERR before closing STDOUT: red with the old helper (hangs, bounded by an alarm), green with the new one. Full suite green. The hub re-runs the Windows smoke.
+
+Commit 16fac2e on ct-1204b. New t/lib/RunCapture.pm (temp-file capture), t/40+t/50 use it; t/14 strips CRLF; t/30 skips both Bash-building subtests on MSWin32 (card named one; the line-125 subtest built it too). t/16 control: naive reader hangs on 1 MiB stderr (5s alarm), helper returns. Hang in t/40 not confirmed on Windows (no Windows here). Suite 175 tests green normal and unshare. No Changes line (test-only).
