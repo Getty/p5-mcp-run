@@ -475,6 +475,62 @@ CALLER
   if ($orphan =~ /^\d+$/ && kill 0, $orphan) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
 };
 
+# The handlers are taken over in the parent once the fork has returned. A
+# signal that arrived in between went to the program's own handler alone, and
+# the command ran on: on a machine with one CPU the child gets there first,
+# and the test above came back as 'handled=1 exit=0 stdout=done'. The caller
+# here opens that window on purpose - it holds execute() right after the fork
+# until the command has sent its signal - so the outcome does not depend on
+# the scheduler.
+subtest 'a signal right after the fork still stops the command' => sub {
+  my $dir     = tempdir(CLEANUP => 1);
+  my $pidfile = $dir->child('pid');
+
+  my $code = <<'CALLER';
+use MCP::Run::Bash;
+use Time::HiRes qw( sleep time );
+my $pidfile = $ARGV[1];
+my $held    = 0;
+my $fork    = \&MCP::Run::Bash::open3;
+{
+  no warnings 'redefine';
+  *MCP::Run::Bash::open3 = sub {
+    my $pid = &$fork;
+    if ($pid) {
+      $held++;
+      my $end = time + 60;
+      sleep 0.02 until -s $pidfile || time > $end;
+    }
+    return $pid;
+  };
+}
+my $handled = 0;
+$SIG{TERM} = sub { $handled++ };
+my $result = MCP::Run::Bash->new->execute($ARGV[0], undef, 20);
+print "held=$held handled=$handled exit=$result->{exit_code} stdout=$result->{stdout}\n";
+CALLER
+
+  # The pid is written after the kill, so once the file has it the signal
+  # is on its way.
+  my $reported = run_caller($code,
+    "kill -TERM \$PPID; echo \$\$ > '$pidfile'; sleep 1; echo done", "$pidfile");
+  plan skip_all => 'cannot fork a caller process' unless defined $reported;
+
+  like $reported, qr/held=1 /, 'the caller held execute() between fork and handlers';
+  like $reported, qr/handled=1 /, "the caller's own TERM handler still ran";
+  like $reported, qr/exit=143 /, 'and the command was killed instead of left running';
+  unlike $reported, qr/stdout=done/, 'the command did not run to the end';
+
+  my $pgid = $pidfile->exists ? $pidfile->slurp : '';
+  chomp $pgid;
+  ok $pgid =~ /^\d+$/ && wait_until( 'group gone', 60, sub { !group_alive($pgid) } ),
+    'no process group was left behind';
+
+  my $orphan = $pidfile->exists ? $pidfile->slurp : '';
+  chomp $orphan;
+  if ($orphan =~ /^\d+$/ && kill 0, $orphan) { kill 'KILL', -$orphan or kill 'KILL', $orphan }
+};
+
 # An ignored signal stays ignored - in the program and in the command. The
 # program asked for the signal to have no effect on it, and the command
 # inherits the disposition across the exec, so taking the signal over would

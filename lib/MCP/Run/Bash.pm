@@ -55,7 +55,7 @@ C<137>, not as a successful C<0>.
 use IPC::Open3;
 use IO::Select;
 use Symbol 'gensym';
-use POSIX        ':sys_wait_h';
+use POSIX        qw( :sys_wait_h SIG_BLOCK SIG_SETMASK SIGHUP SIGINT SIGTERM sigprocmask );
 use Errno        'EINTR';
 use Scalar::Util 'looks_like_number';
 
@@ -77,6 +77,10 @@ use constant FALLBACK_TIMEOUT => 30;
 # unbounded command all over again, only without a trace. Measured, not
 # assumed; Inf gets here too, since it passes for a positive number.
 use constant MAX_TIMEOUT => 2**31 - 1;
+
+# The termination signals taken over while a command runs, by number, for the
+# signal mask that holds them back across the fork.
+use constant SIGNAL_NUMBER => { HUP => SIGHUP, INT => SIGINT, TERM => SIGTERM };
 
 has name => 'mcp-run-bash';
 
@@ -112,14 +116,35 @@ sub execute ($self, $command, $working_directory, $timeout) {
     # parent reads end-of-file; a failure leaves the reason behind.
     pipe(my $chdir_r, my $chdir_w) or die "pipe: $!\n";
 
+    # The termination signals taken over below, and what the program had
+    # for them - see there.
+    my @forward  = grep { !_signal_ignored($_) } qw(HUP INT TERM);
+    my %previous = map { $_ => $SIG{$_} } @forward;
+
+    # Held back from the fork until our handlers are in place. They need the
+    # child's pid, so they can only be installed once the fork has returned,
+    # and a signal that arrived in between went to the program's handler
+    # alone and left the command running - on a machine with one CPU the
+    # child gets there first. Held back, it waits for our handler instead.
+    my $caller_mask = POSIX::SigSet->new;
+    sigprocmask(SIG_BLOCK, POSIX::SigSet->new(map { SIGNAL_NUMBER->{$_} } @forward), $caller_mask)
+      or die "sigprocmask: $!\n";
+
     # open3 with '-' forks without exec'ing and returns 0 in the child, which
     # lets the child put itself into its own process group *before* exec.
     # Doing that from the parent loses a race: open3 only returns once the
     # child has exec'd, and setpgid() on an already exec'd child fails with
     # EACCES, leaving the command in our own group where it cannot be
     # signalled as a group.
-    my $pid = open3(my $in, my $out, $err, '-');
+    my ($in, $out);
+    my $pid = eval { open3($in, $out, $err, '-') };
+    unless (defined $pid) {
+      my $fork_error = $@;
+      sigprocmask(SIG_SETMASK, $caller_mask);
+      die $fork_error;
+    }
     unless ($pid) {
+      sigprocmask(SIG_SETMASK, $caller_mask);    # the command gets the caller's mask
       eval { setpgrp(0, 0) };    # best effort: not available everywhere
       close $chdir_r;
 
@@ -150,11 +175,6 @@ sub execute ($self, $command, $working_directory, $timeout) {
         or print STDERR "mcp-run-bash: exec of bash failed: $!\n";
       POSIX::_exit(127);         # must never return into the parent program
     }
-    close $in;
-    close $chdir_w;
-
-    my $select = IO::Select->new($out, $err);
-    my $timed_out = 0;
 
     # The command has its own process group now, so a group kill aimed at us
     # no longer reaches it. Take the termination signals over for the
@@ -171,8 +191,6 @@ sub execute ($self, $command, $working_directory, $timeout) {
     # A signal the program ignores is left alone, program and command
     # alike: it asked for the signal to have no effect, and the command
     # inherits that disposition across the exec.
-    my @forward = grep { !_signal_ignored($_) } qw(HUP INT TERM);
-    my %previous = map { $_ => $SIG{$_} } @forward;
     my $child_status;
     local @SIG{@forward} = map {
       my $signal = $_;
@@ -194,6 +212,16 @@ sub execute ($self, $command, $working_directory, $timeout) {
         _chain_signal($signal, $previous{$signal});
       };
     } @forward;
+
+    # Our handlers are in place: a signal held back across the fork arrives
+    # now, at them.
+    sigprocmask(SIG_SETMASK, $caller_mask);
+
+    close $in;
+    close $chdir_w;
+
+    my $select = IO::Select->new($out, $err);
+    my $timed_out = 0;
 
     local $SIG{ALRM} = sub { $timed_out = 1; die "alarm\n" };
     alarm($timeout);
@@ -319,7 +347,9 @@ C<SIGTERM>), so a signalled command is never mistaken for a successful one.
 While a command runs, C<SIGHUP>, C<SIGINT> and C<SIGTERM> are stopped on the
 way past: the command is killed first, and the signal then continues on its
 way. Without that, a kill aimed at the process calling C<execute> would leave
-the command running in its own process group.
+the command running in its own process group. That holds from the fork on: a
+signal arriving while the command is still being started is held back until
+it can be handled the same way.
 
 The signal continues as the calling program had it: a handler of its own is
 chained, after the command is gone, so the program can still do what it meant

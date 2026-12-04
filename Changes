@@ -8,6 +8,11 @@ Revision history for MCP-Run
     `pwd` and `$PWD` print the path passed as `working_directory`, also
     when it leads through a symbolic link, as `/tmp` does on macOS, and
     not the path the link points to.
+  - Stop the command also when `SIGHUP`, `SIGINT` or `SIGTERM` reaches the
+    calling program while the command is still being started. Such a
+    signal is held back until the command can be stopped with it, instead
+    of reaching only the program's own handler and leaving the command
+    running to the end.
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and
