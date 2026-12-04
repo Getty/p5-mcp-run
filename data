@@ -1,0 +1,32 @@
+---
+claimed_at: 2026-12-04T14:22:37Z
+claimed_by: worker
+class: standard
+completed: 2026-12-04T14:22:37Z
+created: 2026-12-04T13:02:50Z
+id: 45
+priority: high
+started: 2026-12-04T14:22:37Z
+status: done
+tags:
+- test
+- cpantesters
+title: t/10 counts zombies as live processes when PID 1 does not reap
+updated: 2026-12-04T14:22:37Z
+---
+
+Local pre-release smoke (docker perl:5.40, cpanm --test-only): t/10-bash.t fails, subtests 'a signal the caller handles itself stops the command and is chained' and 'a signal right after the fork still stops the command' ('no process group was left behind'), each after waiting the full 60 s. The same suite passes in perl:5.20.
+
+Cause (coordinator's reading, reproduced): the smoke container runs `bash -c "... && cpanm ..."`. bash 5.2 (bookworm, perl:5.40) execs the last command of that list, so cpanm itself becomes PID 1; bash 5.0 (perl:5.20) stays PID 1. Orphaned processes are re-parented to PID 1, and a perl that is PID 1 never reaps them: they stay zombies. kill 0 on a zombie, and kill 0 on a process group that holds only zombies, returns true. So group_alive() and the !kill 0, $pid checks in t/10 wait for something that is already dead and only not yet reaped. Any container whose PID 1 is not an init (docker run without --init, CI runners, the CPAN smokers that run in containers) sees the same.
+
+Reproduction without docker (perl as PID 1 in its own PID namespace):
+
+    unshare -Urpf --mount-proc prove -l t/10-bash.t
+
+On current main this fails 4 of 29 subtests (21, 26-28), 271 s wall clock: besides the two above also 'a timeout kills the process group, not just bash' and 'terminating the caller takes the command with it'.
+
+Done: the process checks in t/10 (group_alive, the 'grandchild gone' wait and any other kill 0 liveness check in t/) count a zombie as gone, so the suite passes under the unshare command above and in a normal run. The checks still fail for a process that really keeps running: show that a group with a live, non-zombie member still makes the assertion fail (e.g. a small self-test of the helper). Do not depend on ps or /proc being present: if neither tells the state, keep the current kill 0 behaviour there. If lib itself leaves zombies that it should reap (its own children, not orphans), that is a lib bug: fix it with a test. Full suite green, normal run and under unshare. The hub re-runs bin/smoke p5-mcp-run on perl 5.40.
+
+Commit d989975 on ct-1204b. t/10: pid_alive/group_alive read state via /proc or ps (kill 0 fallback), self-test added. Old t/10 under unshare: 4/29 red (reproduced); new: green, full suite 167 tests normal and under unshare. lib reaps its own children (waitpid) - no lib change. Once a full unshare run under foreign load hung t/10 until timeout; 3 reruns green, not reproduced. No Changes entry (test-only).
+
+Review fix df9bbb2: self-test race removed (member sleeps, own no pipe), zombie reaped, Changes line. t/10 normal + unshare green 2x each, plus 2x each with 4 busy perl loops alongside.
