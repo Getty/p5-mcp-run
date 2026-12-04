@@ -2,8 +2,8 @@
 use strict;
 use warnings;
 use Test::More;
-use IPC::Open3 qw( open3 );
-use Symbol        qw( gensym );
+use lib 't/lib';
+use RunCapture qw( run_capture );
 use JSON::MaybeXS ();
 use Path::Tiny    qw( path tempdir );
 
@@ -189,24 +189,7 @@ sub run_mcp {
   return wantarray ? (\%by_id, $stderr, $rc) : \%by_id;
 }
 
-sub run {
-  my ($cmd, $stdin_data) = @_;
-  my ($in_fh, $out_fh, $err_fh);
-  $err_fh = gensym;
-  my $pid = open3($in_fh, $out_fh, $err_fh, @$cmd);
-  print {$in_fh} $stdin_data if defined $stdin_data;
-  close $in_fh;
-
-  # Slurp both pipes before waitpid — otherwise the child can block on
-  # a full pipe buffer when output exceeds ~64KiB.
-  my $stdout = do { local $/; <$out_fh> // '' };
-  close $out_fh;
-  my $stderr = (defined $err_fh && fileno($err_fh)) ? (do { local $/; <$err_fh> // '' }) : '';
-  close $err_fh if defined $err_fh && fileno($err_fh);
-
-  waitpid($pid, 0);
-  return ($stdout, $stderr, $? >> 8);
-}
+sub run { return run_capture(@_) }
 
 sub encode_json { JSON::MaybeXS->new(utf8 => 1, canonical => 1)->encode($_[0]) }
 sub decode_json { JSON::MaybeXS->new(utf8 => 1, canonical => 1)->decode($_[0]) }

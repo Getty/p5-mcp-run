@@ -93,6 +93,8 @@ subtest 'transform_command: short git args do not warn' => sub {
 };
 
 subtest 'allowed_commands: empty command does not warn' => sub {
+  plan skip_all => 'MCP::Run::Bash does not run on MSWin32: no fork, process groups or select() on pipes'
+    if $^O eq 'MSWin32';
   # /^\s*(\S+)/ finds no first word in an empty, whitespace-only or missing
   # command, so $first_word stayed undef and got interpolated into the
   # rejection message: one uninitialized warning per call, plus a message
@@ -122,6 +124,8 @@ subtest 'allowed_commands: empty command does not warn' => sub {
 # "0" is a legal allowlist entry and must not be rejected by the emptiness
 # check that exists for undef.
 subtest 'allowed_commands: a first word of "0" is not treated as empty' => sub {
+  plan skip_all => 'MCP::Run::Bash does not run on MSWin32: no fork, process groups or select() on pipes'
+    if $^O eq 'MSWin32';
   my $server = MCP::Run::Bash->new(name => 'TestServer', allowed_commands => ['0']);
   my $tool   = $server->tools->[0];
 

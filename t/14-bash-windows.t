@@ -30,7 +30,9 @@ PERL
   my $stdout = do { local $/; <$out> } // '';
   my $stderr = do { local $/; <$err> } // '';
   waitpid $pid, 0;
-  is $stdout, "loaded\n", 'MCP::Run::Bash loads' or diag $stderr;
+  # the child's STDOUT is text-mode: the line ends in CRLF on Windows
+  $stdout =~ s/\r?\n\z//;
+  is $stdout, 'loaded', 'MCP::Run::Bash loads' or diag $stderr;
 };
 
 subtest 'refuses to start on MSWin32' => sub {
