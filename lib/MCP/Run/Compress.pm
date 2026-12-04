@@ -469,8 +469,8 @@ sub _build_default_filters {
     strip_lines_matching => [
       qr(^\s*$),
       qr(^\s*\d+\s+files?\s+changed),
-      qr(^\s*\d+\s+insertions?\(\+\)),
-      qr(^\s*\d+\s+deletions?\(\-\)),
+      qr{^\s*\d+\s+insertions?\(\+\)},
+      qr{^\s*\d+\s+deletions?\(\-\)},
     ],
     max_lines => 100,
   );
@@ -1236,7 +1236,7 @@ sub _build_default_filters {
       qr(^\[INFO\] Installing \S+ to ),
       qr(^\[INFO\] (?:Total time|Finished at):),
       qr(^(?:Downloading|Downloaded) from ),
-      qr(^Progress \(\d+\):),
+      qr{^Progress \(\d+\):},
     ],
     truncate_lines_at => 200,
     max_lines => 100,
@@ -1438,7 +1438,7 @@ sub _build_default_filters {
       qr(^Installing dependencies from lock file),
       qr(^Resolving dependencies),
       qr(^Package operations:),
-      qr(^\s*\S*\s*(?:Installing|Updating|Downgrading|Removing)\s+\S+\s+\(),
+      qr{^\s*\S*\s*(?:Installing|Updating|Downgrading|Removing)\s+\S+\s+\(},
       qr(^Writing lock file),
     ],
     max_lines => 50,

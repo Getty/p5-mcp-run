@@ -13,6 +13,11 @@ Revision history for MCP-Run
     signal is held back until the command can be stopped with it, instead
     of reaching only the program's own handler and leaving the command
     running to the end.
+  - Compile `MCP::Run::Compress` on perl 5.20: four filter patterns
+    escaped a literal parenthesis in a way perl before 5.22 does not
+    understand, and loading the module died with "Unmatched (". The
+    distribution now declares perl 5.20 as its minimum, the version its
+    subroutine signatures need.
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and

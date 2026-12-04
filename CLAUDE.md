@@ -140,6 +140,7 @@ hardcoded 1800s timeout and the Docker pipe snippet.
 - `t/40-compress-bin.t` – `bin/mcp-run-compress`: `--hook` on both events (PostToolUse compression incl. `persistedOutputPath`, byte cap with marker, background pass-through; PreToolUse Co-Authored-By and `no-compress` marker), `--install-claude` incl. migration of old 0.106 installations, fail-open on a broken `@INC`
 - `t/50-bash-bin.t` – `bin/mcp-run-bash` as a subprocess over real stdio (legacy handshake): compression on/off, `serverInfo` identity, `MCP_RUN_TIMEOUT` validation. Covers the path real clients take — exactly where the compress load error slipped through
 - `t/60-filters-doc.t` – Drift guard: compares the `=item` entries in `Filters.pm` against the registered filter table, in both directions. Exists because `Filters.pm` is pure documentation, loaded by no code, and therefore drifted apart unnoticed for years
+- `t/62-escaped-delimiters.t` – Guard for the perl 5.20 floor: no pattern escapes its own bracket delimiter (`qr(...\(...)`), which perl before 5.22 cannot read. No CI job runs 5.20, so this is what catches it
 
 **Two tests that pin down a rule instead of a behavior:** the
 equivalence test in `t/compress.t` (107 commands × 16 output shapes × 4
