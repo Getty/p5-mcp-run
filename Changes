@@ -1,6 +1,9 @@
 Revision history for MCP-Run
 
 {{$NEXT}}
+  - Recognise the date column of `ls -l` with the day before the month, as
+    FreeBSD prints it under a locale such as `en_GB` (`25 Oct 22:44`): such
+    a listing collapses to type and name like any other.
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and

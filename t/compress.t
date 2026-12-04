@@ -98,6 +98,15 @@ subtest 'ls long listing: access-method suffixes and every file type' => sub {
       '-rw-r--r--  1 getty getty  1234 08-23 10:00 README.md', '- README.md'],
     ['--time-style=+%Y-%m-%d',
       '-rw-r--r--  1 getty getty  1234 2026-08-23 README.md', '- README.md'],
+    # FreeBSD's ls puts the day first when the locale orders dates that way
+    # (D_MD_ORDER), en_GB among them. The lines below are what it printed on
+    # the CPAN Testers machines; the filter left every one of them whole.
+    ['day before month (FreeBSD, en_GB)',
+      '-rw-r--r--    1 david wheel    7 25 Oct 22:44 README.md', '- README.md'],
+    ['day before month, directory',
+      'drwx------    2 david wheel  512 25 Oct 22:44 .', 'd .'],
+    ['day before month, a year for an old file',
+      '-rw-r--r--    1 david wheel    7  5 Oct  2024 old.txt', '- old.txt'],
   );
 
   for my $case (@cases) {

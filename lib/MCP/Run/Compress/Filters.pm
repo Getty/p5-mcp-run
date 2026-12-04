@@ -57,7 +57,8 @@ entry actually states.
 
 The date column is recognised in every shape C<ls --time-style=> produces:
 the locale default (C<Aug 14 08:44>, and C<Mar 12 2024> for an older file),
-C<iso> (C<08-23 10:00>), C<long-iso> (C<2026-08-23 10:00>), C<full-iso>
+also with the day first as FreeBSD prints it under a locale such as C<en_GB>
+(C<25 Oct 22:44>), C<iso> (C<08-23 10:00>), C<long-iso> (C<2026-08-23 10:00>), C<full-iso>
 (C<2026-08-23 10:00:00.123456789 +0200>) and the date alone, as in
 C<+%Y-%m-%d> (C<2026-08-23>). A strftime format that prints neither an ISO
 date nor an ISO time is not recognised, and such a line stays uncollapsed.
