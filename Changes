@@ -24,6 +24,9 @@ Revision history for MCP-Run
     command used to run into the timeout instead.
   - The tests pass in containers whose PID 1 does not reap orphaned
     processes (`docker run` without `--init`).
+  - The tests pass on Windows: test children run from script files, their
+    output is captured without a pipe that can fill up, and the tests that
+    need a POSIX `bash` skip where there is none.
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and
