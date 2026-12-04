@@ -87,6 +87,7 @@ subtest 'liveness helpers: a zombie is gone, a running process is not' => sub {
   ok kill( 0, $zombie ), 'kill 0 alone still reports the zombie as there';
   ok !pid_alive($zombie), 'pid_alive counts it as gone';
   ok !group_alive($zombie), 'group_alive counts a group of only a zombie as gone';
+  waitpid $zombie, 0;
 
   # A group whose leader is a zombie but that has a running member.
   pipe my $r, my $w or die "pipe: $!";
@@ -94,13 +95,12 @@ subtest 'liveness helpers: a zombie is gone, a running process is not' => sub {
   if ( !$leader ) {
     setpgrp 0, 0;
     my $member = fork // die "fork: $!";
-    if ( !$member ) { close $w; <$r>; exit 0 }    # runs until the pipe closes
+    if ( !$member ) { close $r; close $w; sleep 300; exit 0 }    # runs until the test kills it
     print {$w} "$member\n";
     close $w;
     exit 0;
   }
   my $member = do { local $/ = "\n"; scalar <$r> };
-  # $r is still open here and would keep the member's read from ever ending.
   chomp $member;
   ok $member =~ /^\d+$/, 'got the running member';
   ok pid_alive($member), 'pid_alive sees a running process';

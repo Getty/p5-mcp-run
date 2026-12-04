@@ -22,6 +22,8 @@ Revision history for MCP-Run
     with an error that says why: running a command needs `fork`, a process
     group and `select` on pipes, none of which perl has there. Every
     command used to run into the timeout instead.
+  - The tests pass in containers whose PID 1 does not reap orphaned
+    processes (`docker run` without `--init`).
 
 0.107     2026-10-24 03:14:19Z
   - Document that the limit on failed commands belongs to the hook and
