@@ -1,0 +1,34 @@
+---
+claimed_at: 2026-12-04T14:59:43Z
+claimed_by: worker
+class: standard
+completed: 2026-12-04T14:59:43Z
+created: 2026-12-04T14:38:56Z
+id: 47
+priority: high
+started: 2026-12-04T14:59:43Z
+status: done
+tags:
+- test
+- windows
+- cpantesters
+title: 'Windows: child programs with quotes or newlines are cut on the command line
+  (t/16, t/40, t/compress.t)'
+updated: 2026-12-04T14:59:43Z
+---
+
+Windows pre-release smoke after k45/k46 (Strawberry perl 5.42.3, MSWin32-x64): no more timeout, but three files are red. 5.20 is DEPFAIL (XS-Parse-Keyword needs 5.22 on Windows, not ours).
+
+1. t/16-run-capture.t: 'stdout is complete' got '', 'all of stderr is captured' got 0, 'exit code is the child's' got 0 instead of 3. The last subtest, 1 MiB through stdin with `-e 'local $/; print scalar <STDIN>'`, passes: the temp-file capture itself works on Windows. What breaks is the child program `-e q{ ... print STDOUT "out\n"; ... }`: on MSWin32 even system LIST and open3 build one command line, and an argument with embedded double quotes is cut there (same cause as langertha-knarr's t/75).
+
+2. t/40-compress-bin.t line 106, 'the combined rewrite still parses as bash': `bash -n -c $cmd` returns 1. $cmd is a multi-line git commit with quotes, so it is cut the same way before bash sees it. Lines 200/201 (`bash -c $cmd`) have the same shape.
+
+3. t/compress.t
+   - line 898, 'and in every process it is both': every child printed nothing ('<no output>'). The child is the multi-line `-e $child` with `"fix"` in it, cut on the command line.
+   - line 468, 'the rewritten command really ran (stub git was called)': the stub is a `#!/bin/sh` file named `git` put on PATH with `:` as separator. On MSWin32 PATH uses `;`, and whether `bash` there is Git Bash, WSL's launcher or missing is not known.
+
+Done: no test passes program text with double quotes or newlines on a child's command line. Perl children run from a script file (as langertha-knarr's t/75 now does). Shell text goes to bash as a script file (`bash -n FILE`, `bash FILE`), not `-c TEXT`. Tests that need a POSIX bash (stub executables found through PATH, `#!/bin/sh`) check that one works first, and skip with a reason when it does not; on MSWin32 they skip with that reason unless they are made to work there for real. Check every file in t/ for the same pattern, including t/10's `-e $code` (skipped on Windows today, but take the same approach if cheap). Linux suite green, and t/10 under `unshare -Urpf --mount-proc` still green. Changes line for users if the user-visible statement differs from the k46 one. The hub re-runs the Windows smoke.
+
+Commit 6030eaf on ct-1204c. Test-only, no Changes entry. Windows not reproducible here; Linux suite 175 tests green, t/10 green under unshare. Stub-git test and bash tests skip on MSWin32 (no POSIX bash guarantee).
+
+Commit 6030eaf, ready for review
