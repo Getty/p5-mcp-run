@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-16T17:38:19Z
+id: 49
+priority: high
+status: backlog
+tags:
+- dist-zilla
+- docker
+- verification
+title: Dist-Zilla Docker image build stalls
+updated: 2026-12-16T17:38:19Z
+---
+
+Both dzil test and dzil build stall after [compress/Docker::API] Docker::API building image under Podman Engine 5.8.4. The cpanfile policy change on k48 cannot be committed until both commands complete successfully. Reproduce with either command; each was terminated after 330 seconds without progress.
