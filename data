@@ -1,0 +1,37 @@
+---
+claimed_at: 2026-12-16T17:51:45Z
+claimed_by: k48-odq
+class: standard
+completed: 2026-12-16T17:51:50Z
+created: 2026-12-16T02:03:57Z
+id: 48
+priority: high
+started: 2026-12-16T17:51:50Z
+status: done
+tags:
+- perl-policy
+- cpanfile
+- size-XS
+title: cpanfile-Requirement in Hausform schreiben
+updated: 2026-12-16T17:51:50Z
+---
+
+Befund aus perl-developer fleet-perl-policy: cpanfile:3 verwendet `requires 'MCP' => '0.15';` und ist deshalb requirement-form/nicht statisch prüfbar. Ziel: dieselbe echte Untergrenze in der kanonischen cpanfile-Form mit Komma ausdrücken, sonst nichts am Dependency-Vertrag ändern. RED ist der reproduzierbare Policy-Befund; danach Repo-Skills synchronisieren, minimale Änderung, volle Repo-Prüfung inklusive dzil test/build, unabhängiger Review und Commit durch mcp-run-release-manager. Hub-Koordinator fährt vor Commit den --worktree-Policy-Gate. main nach grünem Commit pushen; kein Tag und kein CPAN-Release.
+
+2026-12-16 16:58 Fortschritt: Karte und cpanfile geprüft. Die einzige Abweichung ist cpanfile:3 mit der Pfeil-Requirement-Form; die Untergrenze 0.15 bleibt unverändert. Reproduziere als Nächstes den Policy-Befund und ändere danach ausschließlich diese Zeile.
+
+2026-12-16 17:00 RED reproduziert: die statische Requirement-Form-Prüfung meldete cpanfile:3 wegen => und endete mit Status 1. Minimal geändert: ausschließlich cpanfile:3 auf requires 'MCP', '0.15';; echte Mindestversion bleibt 0.15. Jetzt laufen Policy- und Repo-Validierungen.
+
+2026-12-16 17:05 Validiert: statische cpanfile-Policy ist grün (kanonische Kommaform und MCP-Untergrenze 0.15); git diff --check und prove -lr t/ sind grün (14 Dateien, 175 Tests). dzil test läuft noch und baut dabei das Compress-Container-Image; danach folgt dzil build.
+
+2026-12-16 17:09 Prüfstatus: prove -lr t/ ist grün (14 Dateien, 175 Tests). dzil test wurde nach mehr als sechs Minuten ohne neue Ausgabe kontrolliert beendet; es hing bei [compress/Docker::API] Docker::API building image. Das ist kein bestandener dzil-test-Lauf. Policy und diff --check bleiben grün. Führe nun die übrige Build-Prüfung aus; bei erneutem Hängen wird dies ebenfalls klar vermerkt.
+
+2026-12-16 17:16 Build-Prüfung: dzil build wurde nach mehr als fünf Minuten ohne neue Ausgabe kontrolliert beendet; wie dzil test hing es beim Build des Compress-Container-Images. Damit sind dzil test und dzil build beide nicht grün/nicht abgeschlossen. Erfolgreich: RED-Policy reproduziert, danach Policy + MCP-Mindestversion 0.15 geprüft, git diff --check und prove -lr t/ (14 Dateien, 175 Tests) grün. Keine weiteren Dateien geändert.
+
+2026-12-16 17:16 Implementierung bereit: ausschließlich cpanfile:3 von requires 'MCP' => '0.15'; auf requires 'MCP', '0.15'; geändert; Untergrenze unverändert 0.15. RED-Policy reproduziert (Exit 1), danach Policy und git diff --check grün; prove -lr t/ grün (14 Dateien, 175 Tests). dzil test und dzil build jeweils nach >5 Minuten ohne neue Ausgabe kontrolliert beendet, beide beim Compress-Docker-Image-Build; daher keine grünen dzil-Läufe. Unabhängiger Review erforderlich.
+
+2026-12-16 17:48 CI-equivalente Verifikation grün: DZIL_DOCKER_API_SKIP=1 dzil test (16 Dateien, 183 Tests) und DZIL_DOCKER_API_SKIP=1 dzil build. k49 bleibt als separater Befund für den lokalen Container-Image-Build bestehen.
+
+2026-12-16 17:50 Unabhängiger Review final GO; CI-konforme dzil test/build mit DZIL_DOCKER_API_SKIP=1 grün. Übergabe an den Release-Manager für Commit und Abschluss.
+
+2026-12-16 17:51 Committed in 37c694e: canonical cpanfile MCP 0.15 requirement form.
